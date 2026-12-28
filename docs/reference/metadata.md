@@ -272,10 +272,11 @@ To change several keys together, leave out `<key>` and `<value>` and repeat
 kata meta set abc4 --meta work.pr_url=https://example.com/pull/2 --unset work.pr_state
 ```
 
-Kata writes them as one patch, with one revision and one event. If it refuses
-one key, none of them change. With `--json-value`, every `--meta` value is raw
-JSON. `--if-match` covers the whole patch; `--if-value` and `--if-absent` need
-the single-key form.
+Kata writes them as one patch: a change makes one revision and one event, and if
+Kata refuses one key, none of them change. A key can appear only once. `--meta`
+splits at the first `=`, so set a key that contains `=` with the single-key
+form. With `--json-value`, every `--meta` value is raw JSON. `--if-match` covers
+the whole patch; `--if-value` and `--if-absent` need the single-key form.
 
 ### `kata meta unset`
 

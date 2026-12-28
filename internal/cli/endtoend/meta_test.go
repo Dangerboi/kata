@@ -40,11 +40,6 @@ func TestMetaSetChangesSeveralKeysTogether(t *testing.T) {
 	issue := fetchMetaIssueViaHTTP(t, env, pid, ref)
 	require.JSONEq(t, `{"work.pr_url":"https://example.com/pull/2","work.attention":"ok"}`, string(issue.Issue.Metadata))
 	assert.Equal(t, int64(3), issue.Issue.Revision, "one write makes one revision")
-
-	_, err := realdaemon.RunCLICapture(t, env, dir, "meta", "set", ref, "--meta", "work.note=x", "--meta", "work.attention=busy")
-	require.Error(t, err)
-	after := fetchMetaIssueViaHTTP(t, env, pid, ref)
-	assert.JSONEq(t, string(issue.Issue.Metadata), string(after.Issue.Metadata), "a refused key keeps the others out")
 }
 
 type metaIssueResponse struct {

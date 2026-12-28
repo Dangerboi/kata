@@ -112,6 +112,8 @@ func TestMetaPatchOutput(t *testing.T) {
 	assert.True(t, got.Changed)
 	assert.Equal(t, "abc4", got.Issue.ShortID)
 	assert.Equal(t, int64(2), got.Issue.Revision)
+	assert.JSONEq(t, d.Output("--json", "meta", "set", "abc4", "work.attention", "ok"), d.Output(append([]string{"--json"}, several...)...))
+	assert.Empty(t, d.Output(append([]string{"--quiet"}, several...)...))
 }
 
 func TestMetaPatchReportsARefusal(t *testing.T) {
@@ -153,6 +155,7 @@ func TestMetaSetBooleanHint(t *testing.T) {
 		{[]string{"work.attention", "true"}, ""},
 		{[]string{"someday", "1", "--json-value"}, ""},
 		{[]string{"--meta", "work.note=x", "--meta", "someday=true"}, severalHint},
+		{[]string{"--json-value", "--meta", `someday="true"`}, "use --meta someday=true or --meta someday=false, without quotes around the value"},
 		{[]string{"--meta", "work.attention=busy", "--unset", "someday"}, ""},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
@@ -183,7 +186,9 @@ func TestMetaRejectsBadArgumentsBeforeAnyRequest(t *testing.T) {
 		{"false guard", []string{"set", "--if-absent=false", "abc4", "deck.rank", "first"}, "--if-absent=false is not allowed"},
 		{"null guard", []string{"set", "--json-value", "--if-value", "null", "abc4", "deck.rank", "1"}, "use --if-absent to match a missing key"},
 		{"null unset guard", []string{"unset", "--json-value", "--if-value", "null", "abc4", "deck.rank"}, "skip the removal if the key was absent, otherwise pass the non-null value you observed"},
-		{"null among several", []string{"set", "--json-value", "abc4", "--meta", "work.state=null"}, "null is not allowed with --json-value; use --unset to clear a key"},
+		{"null among several", []string{"set", "--json-value", "abc4", "--meta", "work.state=null"}, `--meta "work.state": null is not allowed with --json-value; use --unset to clear a key`},
+		{"broken JSON among several", []string{"set", "--json-value", "abc4", "--meta", "someday=true", "--meta", "work.note=ready"}, `--meta "work.note": invalid JSON`},
+		{"JSON without a value", []string{"set", "--json-value", "abc4", "--unset", "work.note"}, "--json-value requires --meta"},
 		{"key set twice", []string{"set", "abc4", "--meta", "deck.rank=1", "--meta", "deck.rank=2"}, `metadata key "deck.rank" is given more than once`},
 		{"key set and cleared", []string{"set", "abc4", "--meta", "deck.rank=1", "--unset", "deck.rank"}, `metadata key "deck.rank" is given more than once`},
 		{"blank cleared key", []string{"set", "abc4", "--unset", " "}, "metadata key must not be empty"},
@@ -209,11 +214,11 @@ func TestMetaSetFormsDoNotMix(t *testing.T) {
 		{[]string{"abc4", "deck.rank", "1", "--meta", "deck.suit=hearts"}, "pass only the issue ref with --meta or --unset"},
 		{[]string{"--meta", "deck.suit=hearts"}, "pass only the issue ref with --meta or --unset"},
 		{[]string{"abc4", "--meta", "deck.suit"}, `--meta "deck.suit" must be key=value`},
-		{[]string{"abc4"}, "accepts 3 arg(s), received 1"},
+		{[]string{"abc4"}, "pass <key> <value> after the issue ref, or --meta or --unset"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			_, _, err := clitest.NewFakeDaemon(t).Run(append([]string{"meta", "set"}, tc.args...)...)
-			assert.ErrorContains(t, err, tc.want)
+			assert.Contains(t, clitest.RequireCLIError(t, err, cli.ExitUsage).Message, tc.want)
 		})
 	}
 }

@@ -70,14 +70,20 @@ See kata meta --help for the keys agents use.`,
   kata meta set abc4 someday true --json-value --agent
   kata meta set abc4 --meta work.pr_url=https://example.com/pull/2 --unset work.pr_state --agent`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(sets)+len(unsets) == 0 {
-				return cobra.ExactArgs(3)(cmd, args)
-			}
-			if len(args) != 1 {
+			several := len(sets)+len(unsets) > 0
+			switch {
+			case several && len(args) != 1:
 				return &cli.Error{
 					Message: "pass only the issue ref with --meta or --unset",
 					Kind:    cli.KindUsage, ExitCode: cli.ExitUsage,
 				}
+			case !several && len(args) == 1:
+				return &cli.Error{
+					Message: "pass <key> <value> after the issue ref, or --meta or --unset",
+					Kind:    cli.KindUsage, ExitCode: cli.ExitUsage,
+				}
+			case !several:
+				return cobra.ExactArgs(3)(cmd, args)
 			}
 			return nil
 		},
@@ -282,11 +288,17 @@ func (c metaChange) action() string {
 }
 
 // runMetaSetSeveral writes all --meta and --unset keys in one request, so the
-// issue gets one revision and one event.
+// issue gets at most one new revision and one event.
 func runMetaSetSeveral(cmd *cobra.Command, rawRef string, sets, unsets []string, asJSON bool, ifMatch string) error {
 	if cmd.Flags().Changed("if-value") || cmd.Flags().Changed("if-absent") {
 		return &cli.Error{
 			Message: "--if-value and --if-absent check a single key; use --if-match with --meta or --unset",
+			Kind:    cli.KindValidation, ExitCode: cli.ExitValidation,
+		}
+	}
+	if asJSON && len(sets) == 0 {
+		return &cli.Error{
+			Message: "--json-value requires --meta; --unset takes no value",
 			Kind:    cli.KindValidation, ExitCode: cli.ExitValidation,
 		}
 	}
@@ -301,6 +313,10 @@ func runMetaSetSeveral(cmd *cobra.Command, rawRef string, sets, unsets []string,
 		}
 		value, err := parseMetaSetValue(key, raw, asJSON, "--unset")
 		if err != nil {
+			var cliErr *cli.Error
+			if errors.As(err, &cliErr) {
+				cliErr.Message = fmt.Sprintf("--meta %q: %s", key, cliErr.Message)
+			}
 			return err
 		}
 		changes = append(changes, metaChange{key, value})
@@ -409,6 +425,9 @@ func metaBooleanHint(cmd *cobra.Command, changes []metaChange) string {
 			continue
 		}
 		if cmd.Flags().Changed("meta") {
+			if cmd.Flags().Changed("json-value") {
+				return fmt.Sprintf("use --meta %[1]s=true or --meta %[1]s=false, without quotes around the value", change.key)
+			}
 			return change.key + " takes true or false as JSON; pass --json-value, which reads every --meta value as JSON"
 		}
 		return "use true --json-value or false --json-value"

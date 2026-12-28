@@ -11,8 +11,9 @@ All notable changes to kata, grouped by release. Versioned releases start with
 
 - Change several metadata keys of an issue in one command:
   `kata meta set abc4 --meta work.attention=stuck --meta work.attention_msg="needs a decision" --unset work.branch`.
-  The issue gets one revision and one event, and if Kata refuses one key, none
-  of them change. See [`kata meta set`](reference/metadata.md#kata-meta-set).
+  The change makes one revision and one event, and if Kata refuses one key, none
+  of them change. `--if-match` works here; `--if-value` and `--if-absent` still
+  need a single key. See [`kata meta set`](reference/metadata.md#kata-meta-set).
 - Start the hooks for Gemini CLI, Cursor, and Qwen Code on Windows when the path
   of `kata.exe` has a space or an apostrophe, as in `C:\Users\Ann Smith`. Run
   `kata agent-hook install` for the agent again to repair existing hooks.
