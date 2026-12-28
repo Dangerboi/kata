@@ -313,11 +313,10 @@ func runMetaSetSeveral(cmd *cobra.Command, rawRef string, sets, unsets []string,
 		}
 		value, err := parseMetaSetValue(key, raw, asJSON, "--unset")
 		if err != nil {
-			var cliErr *cli.Error
-			if errors.As(err, &cliErr) {
-				cliErr.Message = fmt.Sprintf("--meta %q: %s", key, cliErr.Message)
+			return &cli.Error{
+				Message: fmt.Sprintf("--meta %q: %v", key, err),
+				Kind:    cli.KindValidation, ExitCode: cli.ExitValidation,
 			}
-			return err
 		}
 		changes = append(changes, metaChange{key, value})
 	}
@@ -425,7 +424,7 @@ func metaBooleanHint(cmd *cobra.Command, changes []metaChange) string {
 			continue
 		}
 		if cmd.Flags().Changed("meta") {
-			if cmd.Flags().Changed("json-value") {
+			if asJSON, err := cmd.Flags().GetBool("json-value"); err == nil && asJSON {
 				return fmt.Sprintf("use --meta %[1]s=true or --meta %[1]s=false, without quotes around the value", change.key)
 			}
 			return change.key + " takes true or false as JSON; pass --json-value, which reads every --meta value as JSON"
