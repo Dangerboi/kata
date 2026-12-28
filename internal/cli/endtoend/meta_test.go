@@ -30,6 +30,23 @@ func TestMetaSetStoresJSONStringAndGetReturnsValue(t *testing.T) {
 	assert.Equal(t, "needs-human", getOut)
 }
 
+func TestMetaSetChangesSeveralKeysTogether(t *testing.T) {
+	env, dir, pid := realdaemon.SetupCLIWorkspace(t)
+	ref := realdaemon.CreateIssue(t, env, pid, "several metadata keys")
+	realdaemon.RunCLI(t, env, dir, "meta", "set", ref, "work.pr_state", "merged")
+
+	realdaemon.RunCLI(t, env, dir, "meta", "set", ref, "--if-match", "2",
+		"--meta", "work.pr_url=https://example.com/pull/2", "--meta", "work.attention=ok", "--unset", "work.pr_state")
+	issue := fetchMetaIssueViaHTTP(t, env, pid, ref)
+	require.JSONEq(t, `{"work.pr_url":"https://example.com/pull/2","work.attention":"ok"}`, string(issue.Issue.Metadata))
+	assert.Equal(t, int64(3), issue.Issue.Revision, "one write makes one revision")
+
+	_, err := realdaemon.RunCLICapture(t, env, dir, "meta", "set", ref, "--meta", "work.note=x", "--meta", "work.attention=busy")
+	require.Error(t, err)
+	after := fetchMetaIssueViaHTTP(t, env, pid, ref)
+	assert.JSONEq(t, string(issue.Issue.Metadata), string(after.Issue.Metadata), "a refused key keeps the others out")
+}
+
 type metaIssueResponse struct {
 	Issue struct {
 		ShortID  string         `json:"short_id"`

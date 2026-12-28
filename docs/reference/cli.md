@@ -1,7 +1,7 @@
 ---
 title: CLI reference
 description: Reference Kata's command-line flags, issue relationships, output modes, and administration workflows.
-last_edited: 2026-12-26
+last_edited: 2026-12-28
 ---
 
 # CLI reference
@@ -1881,6 +1881,7 @@ kata schedule <ref> <date> --repeat '<rrule>' [--timezone <iana-zone>] [--if-mat
 kata schedule <ref> --repeat - [--if-match <rev>]
 kata deadline <ref> <date-or-time|-> [--if-match <rev>]
 kata meta set <ref> <key> <value> [--json-value] [--if-match <rev>]
+kata meta set <ref> [--meta <key>=<value>]... [--unset <key>]... [--json-value] [--if-match <rev>]
 kata meta unset <ref> <key> [--if-match <rev>]
 kata meta get <ref> [key]
 ```
@@ -1889,6 +1890,8 @@ By default, `kata meta set` stores the value as a JSON string; pass
 `--json-value` to treat the value as raw JSON. For optimistic concurrency, pass
 `--if-match <rev>` (accepting `7` or `rev-7`) to fail with HTTP 412 on conflict;
 `kata meta unset` takes the same guard and clears a key with a null merge-patch.
+To set and clear several keys in one write, see
+[`kata meta set`](metadata.md#kata-meta-set).
 `kata meta get` prints the whole metadata object or one key and honors the
 global `--json` and `--agent` flags. Asking for a key the issue does not have
 succeeds with exit 0: the human form prints nothing, `--agent` prints

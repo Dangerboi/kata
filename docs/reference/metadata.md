@@ -1,7 +1,7 @@
 ---
 title: Metadata
 description: Reference Kata's issue and project metadata model, reserved keys, scheduling fields, and update rules.
-last_edited: 2026-12-24
+last_edited: 2026-12-28
 ---
 
 # Metadata
@@ -265,6 +265,18 @@ kata meta set abc4 someday true --json-value
 kata meta set abc4 work.attention needs-human --if-match rev-7
 ```
 
+To change several keys together, leave out `<key>` and `<value>` and repeat
+`--meta key=value` and `--unset key`:
+
+```sh
+kata meta set abc4 --meta work.pr_url=https://example.com/pull/2 --unset work.pr_state
+```
+
+Kata writes them as one patch, with one revision and one event. If it refuses
+one key, none of them change. With `--json-value`, every `--meta` value is raw
+JSON. `--if-match` covers the whole patch; `--if-value` and `--if-absent` need
+the single-key form.
+
 ### `kata meta unset`
 
 ```sh
@@ -389,9 +401,10 @@ recipe.
   repository, so it accepts any string. A stale value is a coordination problem
   for the consumer, not an error Kata can detect.
 - **`work.pr_url`** (string). The issue's PR URL, recorded while the issue is
-  open. Replace the URL and `work.pr_state` in one metadata patch. If you
-  use separate commands, run `kata meta unset abc4 work.pr_state` before
-  replacing the URL. Attach the PR as evidence when closing the issue as done.
+  open. Replace the URL and `work.pr_state` in one metadata patch, as in the
+  [`kata meta set`](#kata-meta-set) example. If you use separate commands, run
+  `kata meta unset abc4 work.pr_state` before replacing the URL. Attach the PR
+  as evidence when closing the issue as done.
 - **`work.pr_state`** (`open | merged | closed`). The last
   reported state of the linked PR:
     - `open`: open, including draft PRs and PRs in a merge queue.

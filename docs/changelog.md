@@ -1,7 +1,7 @@
 ---
 title: Changelog
 description: Release history for kata
-last_edited: 2026-12-26
+last_edited: 2026-12-28
 ---
 
 All notable changes to kata, grouped by release. Versioned releases start with
@@ -9,6 +9,10 @@ All notable changes to kata, grouped by release. Versioned releases start with
 
 ## Unreleased
 
+- Change several metadata keys of an issue in one command:
+  `kata meta set abc4 --meta work.attention=stuck --meta work.attention_msg="needs a decision" --unset work.branch`.
+  The issue gets one revision and one event, and if Kata refuses one key, none
+  of them change. See [`kata meta set`](reference/metadata.md#kata-meta-set).
 - Start the hooks for Gemini CLI, Cursor, and Qwen Code on Windows when the path
   of `kata.exe` has a space or an apostrophe, as in `C:\Users\Ann Smith`. Run
   `kata agent-hook install` for the agent again to repair existing hooks.

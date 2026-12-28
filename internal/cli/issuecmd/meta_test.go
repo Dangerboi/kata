@@ -72,6 +72,9 @@ func TestMetaPatchRequest(t *testing.T) {
 		{"set if value", "", []string{"set", "--if-value", "first", "abc4", "deck.rank", "second"}, `{"patch":{"deck.rank":"second"},"guard":{"key":"deck.rank","if_value":"\"first\""}}`},
 		{"unset if value", "", []string{"unset", "--if-value", "current", "abc4", "deck.rank"}, `{"patch":{"deck.rank":null},"guard":{"key":"deck.rank","if_value":"\"current\""}}`},
 		{"set if JSON value", "", []string{"set", "--json-value", "--if-value", "1", "abc4", "deck.rank", "2"}, `{"patch":{"deck.rank":2},"guard":{"key":"deck.rank","if_value":"1"}}`},
+		{"several keys", "", []string{"set", "abc4", "--meta", "work.pr_url=https://example.com/pull/2?a=b", "--unset", "work.pr_state", "--meta", "work.attention=ok"}, `{"patch":{"work.pr_url":"https://example.com/pull/2?a=b","work.attention":"ok","work.pr_state":null}}`},
+		{"several JSON keys at a revision", `"rev-4"`, []string{"set", "--if-match", "4", "--json-value", "abc4", "--meta", "someday=true", "--meta", `work.state={"count":2}`}, `{"patch":{"someday":true,"work.state":{"count":2}}}`},
+		{"only cleared keys", "", []string{"set", "abc4", "--unset", "work.branch", "--unset", "work.pr_state"}, `{"patch":{"work.branch":null,"work.pr_state":null}}`},
 		{"unset if JSON value", "", []string{"unset", "--json-value", "--if-value", "2", "abc4", "deck.rank"}, `{"patch":{"deck.rank":null},"guard":{"key":"deck.rank","if_value":"2"}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,6 +95,10 @@ func TestMetaPatchOutput(t *testing.T) {
 	assert.Equal(t, "meta unset example-project#abc4 work.branch rev-2\n", d.Output("meta", "unset", "abc4", "work.branch"))
 	assert.Equal(t, "OK meta set example-project#abc4 key=work.attention revision=rev-2 changed=true\n- ref=example-project#abc4 key=work.attention revision=rev-2 changed=true\n",
 		d.Output("--agent", "meta", "set", "abc4", "work.attention", "ok"))
+	several := []string{"meta", "set", "abc4", "--unset", "work.branch", "--meta", "work.note=ready", "--meta", "work.attention=ok"}
+	assert.Equal(t, "meta set example-project#abc4 work.note rev-2\nmeta set example-project#abc4 work.attention rev-2\nmeta unset example-project#abc4 work.branch rev-2\n", d.Output(several...))
+	assert.Equal(t, "OK meta set example-project#abc4 count=3 revision=rev-2 changed=true\n- key=work.note action=set\n- key=work.attention action=set\n- key=work.branch action=unset\n",
+		d.Output(append([]string{"--agent"}, several...)...))
 	var got struct {
 		KataAPIVersion int `json:"kata_api_version"`
 		Changed        bool
@@ -135,6 +142,7 @@ func TestMetaPatchReportsARefusal(t *testing.T) {
 
 func TestMetaSetBooleanHint(t *testing.T) {
 	const hint = "use true --json-value or false --json-value"
+	const severalHint = "someday takes true or false as JSON; pass --json-value, which reads every --meta value as JSON"
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -144,6 +152,8 @@ func TestMetaSetBooleanHint(t *testing.T) {
 		{[]string{"someday", "yes"}, hint},
 		{[]string{"work.attention", "true"}, ""},
 		{[]string{"someday", "1", "--json-value"}, ""},
+		{[]string{"--meta", "work.note=x", "--meta", "someday=true"}, severalHint},
+		{[]string{"--meta", "work.attention=busy", "--unset", "someday"}, ""},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
 			d := newBoundFakeDaemon(t)
@@ -173,6 +183,13 @@ func TestMetaRejectsBadArgumentsBeforeAnyRequest(t *testing.T) {
 		{"false guard", []string{"set", "--if-absent=false", "abc4", "deck.rank", "first"}, "--if-absent=false is not allowed"},
 		{"null guard", []string{"set", "--json-value", "--if-value", "null", "abc4", "deck.rank", "1"}, "use --if-absent to match a missing key"},
 		{"null unset guard", []string{"unset", "--json-value", "--if-value", "null", "abc4", "deck.rank"}, "skip the removal if the key was absent, otherwise pass the non-null value you observed"},
+		{"null among several", []string{"set", "--json-value", "abc4", "--meta", "work.state=null"}, "null is not allowed with --json-value; use --unset to clear a key"},
+		{"key set twice", []string{"set", "abc4", "--meta", "deck.rank=1", "--meta", "deck.rank=2"}, `metadata key "deck.rank" is given more than once`},
+		{"key set and cleared", []string{"set", "abc4", "--meta", "deck.rank=1", "--unset", "deck.rank"}, `metadata key "deck.rank" is given more than once`},
+		{"blank cleared key", []string{"set", "abc4", "--unset", " "}, "metadata key must not be empty"},
+		{"value guard on several", []string{"set", "abc4", "--if-value", "1", "--meta", "deck.rank=2"}, "use --if-match with --meta or --unset"},
+		{"absent guard on several", []string{"set", "abc4", "--if-absent", "--unset", "deck.rank"}, "use --if-match with --meta or --unset"},
+		{"blank revision on several", []string{"set", "abc4", "--if-match", " ", "--unset", "deck.rank"}, "--if-match"},
 		{"two guards", []string{"set", "--if-value", "current", "--if-absent", "abc4", "deck.rank", "next"}, "--if-value and --if-absent are mutually exclusive"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,6 +197,23 @@ func TestMetaRejectsBadArgumentsBeforeAnyRequest(t *testing.T) {
 			ce := clitest.RequireCLIError(t, err, cli.ExitValidation)
 			assert.Equal(t, cli.KindValidation, ce.Kind)
 			assert.Contains(t, ce.Message, tc.want)
+		})
+	}
+}
+
+func TestMetaSetFormsDoNotMix(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"abc4", "deck.rank", "1", "--meta", "deck.suit=hearts"}, "pass only the issue ref with --meta or --unset"},
+		{[]string{"--meta", "deck.suit=hearts"}, "pass only the issue ref with --meta or --unset"},
+		{[]string{"abc4", "--meta", "deck.suit"}, `--meta "deck.suit" must be key=value`},
+		{[]string{"abc4"}, "accepts 3 arg(s), received 1"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			_, _, err := clitest.NewFakeDaemon(t).Run(append([]string{"meta", "set"}, tc.args...)...)
+			assert.ErrorContains(t, err, tc.want)
 		})
 	}
 }
