@@ -99,22 +99,21 @@ func TestMetaPatchOutput(t *testing.T) {
 	assert.Equal(t, "meta set example-project#abc4 work.note rev-2\nmeta set example-project#abc4 work.attention rev-2\nmeta unset example-project#abc4 work.branch rev-2\n", d.Output(several...))
 	assert.Equal(t, "OK meta set example-project#abc4 count=3 revision=rev-2 changed=true\n- key=work.note action=set\n- key=work.attention action=set\n- key=work.branch action=unset\n",
 		d.Output(append([]string{"--agent"}, several...)...))
-	var got struct {
-		KataAPIVersion int `json:"kata_api_version"`
-		Changed        bool
-		Issue          struct {
-			ShortID  string `json:"short_id"`
-			Revision int64
+	for _, args := range [][]string{{"meta", "set", "abc4", "work.attention", "ok"}, several} {
+		var got struct {
+			KataAPIVersion int `json:"kata_api_version"`
+			Changed        bool
+			Issue          struct {
+				ShortID  string `json:"short_id"`
+				Revision int64
+			}
 		}
+		require.NoError(t, json.Unmarshal([]byte(d.Output(append([]string{"--json"}, args...)...)), &got))
+		assert.Equal(t, 1, got.KataAPIVersion)
+		assert.True(t, got.Changed)
+		assert.Equal(t, "abc4", got.Issue.ShortID)
+		assert.Equal(t, int64(2), got.Issue.Revision)
 	}
-	require.NoError(t, json.Unmarshal([]byte(d.Output("--json", "meta", "set", "abc4", "work.attention", "ok")), &got))
-	assert.Equal(t, 1, got.KataAPIVersion)
-	assert.True(t, got.Changed)
-	assert.Equal(t, "abc4", got.Issue.ShortID)
-	assert.Equal(t, int64(2), got.Issue.Revision)
-	got.Issue.Revision = 0
-	require.NoError(t, json.Unmarshal([]byte(d.Output(append([]string{"--json"}, several...)...)), &got))
-	assert.Equal(t, int64(2), got.Issue.Revision)
 	assert.Empty(t, d.Output(append([]string{"--quiet"}, several...)...))
 }
 
